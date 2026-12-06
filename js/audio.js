@@ -53,25 +53,53 @@ function oscEnv(f,t,sg,eg,st,dur){
   g.gain.setValueAtTime(sg,st); g.gain.exponentialRampToValueAtTime(eg,st+dur);
   o.connect(g); g.connect(alarmDest()); o.start(st); o.stop(st+dur+0.05);
 }
-// vol: per-timer volume in percent (default 100). Multiplies the master alarm volume.
+// Safety limiter used only for boosted (>100%) alarms, so normal levels sound unchanged.
+function _makeBoostLimiter(){
+  const c = _actx.createDynamicsCompressor();
+  c.threshold.value = -2; c.knee.value = 0; c.ratio.value = 20;
+  c.attack.value = 0.002; c.release.value = 0.2;
+  return c;
+}
+// Builds the per-call output chain: gain(v) [-> limiter if boosted] -> alarm bus.
+function _makeAlarmOut(v){
+  actx();
+  const g = _actx.createGain(); g.gain.value = v;
+  const bus = _alarmGain||_actx.destination;
+  let lim = null;
+  if(v > 1){ lim = _makeBoostLimiter(); g.connect(lim); lim.connect(bus); }
+  else g.connect(bus);
+  return { input:g, release(){ try{ g.disconnect(); }catch(e){} if(lim) try{ lim.disconnect(); }catch(e){} } };
+}
+const ALARM_VOL_MAX = 300;
+// vol: per-timer volume in percent (default 100, up to 300 with boost). Multiplies the master alarm volume.
 function playSound(type, vol){
   if(type==='none') return;
-  const v = Math.max(0, Math.min(100, Number.isFinite(+vol) ? +vol : 100)) / 100;
+  const v = Math.max(0, Math.min(ALARM_VOL_MAX, Number.isFinite(+vol) ? +vol : 100)) / 100;
   if(type && type.startsWith('custom_')){
     const i = parseInt(type.split('_')[1]);
     const cs = (typeof _customSounds !== 'undefined') && _customSounds[i];
     if(cs){
       try{ actx(); if(_actx.state==='suspended') _actx.resume(); }catch(e){}
       const a = new Audio(cs.url);
-      a.volume = Math.min(1, _alarmVol * v);
+      if(v > 1){
+        // Boost: an <audio> element can't go above volume 1, so route it through Web Audio
+        try{
+          const chain = _makeAlarmOut(v);
+          _actx.createMediaElementSource(a).connect(chain.input);
+          a.volume = 1;  // master alarm volume is applied by _alarmGain
+          a.addEventListener('ended', ()=>chain.release(), {once:true});
+        }catch(e){ a.volume = Math.min(1, _alarmVol * v); }
+      } else {
+        a.volume = Math.min(1, _alarmVol * v);
+      }
       a.play().catch(()=>{});
     }
     return;
   }
   let out = null;
   try{
-    out = actx().createGain(); out.gain.value = v; out.connect(_alarmGain||_actx.destination);
-    _alarmOut = out;
+    out = _makeAlarmOut(v);
+    _alarmOut = out.input;
     const n = actx().currentTime;
     if(type==='bell'){ [110,82.4,65.4].forEach((f,i)=>oscEnv(f,'sine',.35,.001,n+i*.06,2.5)); }
     else if(type==='trombone'){
@@ -137,5 +165,5 @@ function playSound(type, vol){
   } catch(e){}
   finally{ _alarmOut = null; }
   // Release the per-call gain node once the longest sound (drum, ~2.2s) has finished
-  if(out) setTimeout(()=>{ try{ out.disconnect(); }catch(e){} }, 4000);
+  if(out) setTimeout(()=>out.release(), 4000);
 }
