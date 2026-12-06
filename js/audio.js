@@ -8,11 +8,14 @@ function _initGains(){
   _alarmGain = _actx.createGain(); _alarmGain.gain.value = _alarmVol; _alarmGain.connect(_actx.destination);
   _musicGain = _actx.createGain(); _musicGain.gain.value = _musicVol; _musicGain.connect(_actx.destination);
 }
-function alarmDest(){ actx(); return _alarmGain||_actx.destination; }
+// Per-call alarm output: playSound() points this at a temporary GainNode
+// carrying the timer's own volume, so overlapping alarms keep their own levels.
+let _alarmOut = null;
+function alarmDest(){ actx(); return _alarmOut||_alarmGain||_actx.destination; }
 function musicDest(){ actx(); return _musicGain||_actx.destination; }
 function setAlarmVol(v){
   _alarmVol=v/100;
-  document.getElementById('alarmVolLabel').textContent=v+'%';
+  const lbl=document.getElementById('alarmVolLabel'); if(lbl) lbl.textContent=v+'%';
   if(_alarmGain) _alarmGain.gain.setTargetAtTime(_alarmVol, actx().currentTime, 0.05);
 }
 function setMusicVol(v){
@@ -50,20 +53,25 @@ function oscEnv(f,t,sg,eg,st,dur){
   g.gain.setValueAtTime(sg,st); g.gain.exponentialRampToValueAtTime(eg,st+dur);
   o.connect(g); g.connect(alarmDest()); o.start(st); o.stop(st+dur+0.05);
 }
-function playSound(type){
+// vol: per-timer volume in percent (default 100). Multiplies the master alarm volume.
+function playSound(type, vol){
   if(type==='none') return;
+  const v = Math.max(0, Math.min(100, Number.isFinite(+vol) ? +vol : 100)) / 100;
   if(type && type.startsWith('custom_')){
     const i = parseInt(type.split('_')[1]);
     const cs = (typeof _customSounds !== 'undefined') && _customSounds[i];
     if(cs){
       try{ actx(); if(_actx.state==='suspended') _actx.resume(); }catch(e){}
       const a = new Audio(cs.url);
-      a.volume = _alarmVol;
+      a.volume = Math.min(1, _alarmVol * v);
       a.play().catch(()=>{});
     }
     return;
   }
+  let out = null;
   try{
+    out = actx().createGain(); out.gain.value = v; out.connect(_alarmGain||_actx.destination);
+    _alarmOut = out;
     const n = actx().currentTime;
     if(type==='bell'){ [110,82.4,65.4].forEach((f,i)=>oscEnv(f,'sine',.35,.001,n+i*.06,2.5)); }
     else if(type==='trombone'){
@@ -127,4 +135,7 @@ function playSound(type){
       o.connect(g);g.connect(alarmDest());o.start(n);o.stop(n+.75);
     }
   } catch(e){}
+  finally{ _alarmOut = null; }
+  // Release the per-call gain node once the longest sound (drum, ~2.2s) has finished
+  if(out) setTimeout(()=>{ try{ out.disconnect(); }catch(e){} }, 4000);
 }

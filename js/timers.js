@@ -90,9 +90,10 @@ function createTimer(){
   if(tot<=0){ showToast('Set a duration first.','error'); return; }
   const name=document.getElementById('timerName').value.trim()||'Timer';
   const sound=document.getElementById('timerSound').value;
+  const vol=parseInt(document.getElementById('timerVol')?.value);
   const rep=getRepeatCfg();
   if(rep.mode==='increase') rep.base=tot;
-  pushTimer({name,tot,sound,rep});
+  pushTimer({name,tot,sound,rep,vol});
   hideAddForm();
 }
 function addPreset(min,sec,name,sound,mode){
@@ -105,11 +106,46 @@ function addRandomPreset(){
 }
 function pushTimer(o){
   const id=tidx++;
-  timers.push({id,name:o.name,tot:o.tot,orig:o.tot,rem:o.tot,sound:o.sound,rep:JSON.parse(JSON.stringify(o.rep)),running:false,done:false,reps:0,capToMax:true,lastTick:null});
+  timers.push({id,name:o.name,tot:o.tot,orig:o.tot,rem:o.tot,sound:o.sound,vol:clampVol(o.vol),volOpen:false,rep:JSON.parse(JSON.stringify(o.rep)),running:false,done:false,reps:0,capToMax:true,lastTick:null});
   if(o.rep.mode==='increase') timers[timers.length-1].rep.base=o.tot;
   _lastTouchedId=id;
   archNotify('timer_add');
   renderTimers(); updateHeaderTimer(); showToast(`Timer "${o.name}" added!`);
+}
+
+// ── Per-timer alarm volume ──────────────────────────────────────────────────
+const VOL_MAX = 100;
+function clampVol(v){ v=parseInt(v); return Number.isFinite(v) ? Math.max(0, Math.min(VOL_MAX, v)) : 100; }
+function volIcon(v){ return v<=0 ? 'volume-x' : v<50 ? 'volume-1' : 'volume-2'; }
+// Live update while dragging — patches label/fill only, no full re-render
+function liveSetTimerVol(id, val){
+  const t=timers.find(x=>x.id===id); if(!t) return;
+  t.vol=clampVol(val);
+  const lbl=document.getElementById('volLabel_'+id); if(lbl) lbl.textContent=t.vol+'%';
+  const sum=document.getElementById('volSum_'+id); if(sum) sum.textContent=t.vol+'%';
+  const sl=document.getElementById('volSlider_'+id); if(sl) sl.style.setProperty('--slider-pct', (t.vol/VOL_MAX*100).toFixed(2)+'%');
+}
+// Short test ring at the chosen level (on slider release or Test button)
+let _volTestAt=0;
+function testTimerVol(id){
+  const t=timers.find(x=>x.id===id); if(!t || t.sound==='none') return;
+  const now=Date.now(); if(now-_volTestAt<600) return; _volTestAt=now;
+  try{ if(actx().state==='suspended') actx().resume(); }catch(e){}
+  playSound(t.sound, t.vol);
+}
+function setTimerVolOpen(id, open){
+  const t=timers.find(x=>x.id===id); if(t) t.volOpen=open;
+}
+// Add-timer form slider
+function liveSetFormVol(val){
+  const v=clampVol(val);
+  const lbl=document.getElementById('timerVolLabel'); if(lbl) lbl.textContent=v+'%';
+  const sl=document.getElementById('timerVol'); if(sl) sl.style.setProperty('--slider-pct', (v/VOL_MAX*100).toFixed(2)+'%');
+}
+function testFormVol(){
+  const snd=document.getElementById('timerSound')?.value; if(!snd || snd==='none') return;
+  try{ if(actx().state==='suspended') actx().resume(); }catch(e){}
+  playSound(snd, clampVol(document.getElementById('timerVol')?.value));
 }
 
 // ── Slider fill helper ─────────────────────────────────────────────────────
@@ -155,7 +191,7 @@ function tickAll(){
 }
 
 function timerDone(t){
-  playSound(t.sound); archNotify('timer_done'); t.reps++;
+  playSound(t.sound, t.vol); archNotify('timer_done'); t.reps++;
   showToast(`⏰ "${t.name}" done! (×${t.reps})`,'success');
   const r=t.rep;
   if(r.mode==='once'){
@@ -354,6 +390,17 @@ function renderTimers(){
       <label style="display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-xs);color:var(--color-text-muted);margin-top:var(--space-2);cursor:pointer;">
         <input type="checkbox" id="eCap_${t.id}" ${t.capToMax?'checked':''} onchange="setCapToMax(${t.id},this.checked)" style="width:14px;height:14px;accent-color:var(--color-primary);"> Cap adjustments to original duration
       </label>
+      <details class="timer-vol" ${t.volOpen?'open':''} ontoggle="setTimerVolOpen(${t.id},this.open)">
+        <summary><i data-lucide="${volIcon(t.vol)}" style="width:12px;height:12px;"></i> Alarm volume <span class="timer-vol-sum" id="volSum_${t.id}">${t.vol}%</span></summary>
+        <div class="timer-vol-row">
+          <input type="range" class="time-slider" id="volSlider_${t.id}" min="0" max="${VOL_MAX}" step="1" value="${t.vol}"
+            style="--slider-pct:${(t.vol/VOL_MAX*100).toFixed(2)}%"
+            oninput="liveSetTimerVol(${t.id},this.value)"
+            onchange="liveSetTimerVol(${t.id},this.value);testTimerVol(${t.id})">
+          <span class="timer-vol-label" id="volLabel_${t.id}">${t.vol}%</span>
+          <button class="btn btn-icon btn-ghost" onclick="testTimerVol(${t.id})" title="Test sound" ${t.sound==='none'?'disabled':''}><i data-lucide="play" style="width:12px;height:12px;"></i></button>
+        </div>
+      </details>
       <div class="timer-meta" style="margin-top:var(--space-3);">
         <span class="badge">${sndEmoji[t.sound]||'🎧'} ${(_customSounds||[]).find((c,i)=>`custom_${i}`===t.sound)?.name||t.sound}</span>
         <span class="badge accent">${repLabels[t.rep.mode]||t.rep.mode}</span>

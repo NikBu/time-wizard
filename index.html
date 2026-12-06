@@ -113,6 +113,14 @@
             <option value="none">🔇 Silent</option>
           </select>
         </div>
+        <details class="timer-vol">
+          <summary>Alarm volume <span class="timer-vol-sum" id="timerVolLabel">100%</span></summary>
+          <div class="timer-vol-row">
+            <input type="range" class="time-slider" id="timerVol" min="0" max="100" step="1" value="100"
+              style="--slider-pct:100%" oninput="liveSetFormVol(this.value)" onchange="liveSetFormVol(this.value)">
+            <button type="button" class="btn btn-icon btn-ghost" onclick="testFormVol()" title="Test sound"><i data-lucide="play" style="width:12px;height:12px;"></i></button>
+          </div>
+        </details>
         <div class="form-group">
           <label for="timerRepeat">Repeat Mode</label>
           <select id="timerRepeat" onchange="handleRepeatChange(this.value)">

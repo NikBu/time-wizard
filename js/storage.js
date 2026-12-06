@@ -7,6 +7,7 @@ function buildExportPayload(){
       name: t.name,
       tot: t.orig || t.tot,
       sound: t.sound,
+      vol: t.vol ?? 100,
       rep: t.rep || {mode:'once'}
     })),
     lists: lists,
@@ -56,7 +57,7 @@ function applyImportedState(data){
       const tot = Number(t.tot)||0; if(tot<=0) return;
       const id = tidx++;
       const rep = t.rep && typeof t.rep==='object' ? t.rep : {mode:'once'};
-      timers.push({id,name:t.name||'Timer',tot,orig:tot,rem:tot,sound:t.sound||'bell',rep:JSON.parse(JSON.stringify(rep)),running:false,done:false,reps:0,capToMax:true});
+      timers.push({id,name:t.name||'Timer',tot,orig:tot,rem:tot,sound:t.sound||'bell',vol:clampVol(t.vol ?? 100),volOpen:false,rep:JSON.parse(JSON.stringify(rep)),running:false,done:false,reps:0,capToMax:true});
     });
   }
   if(timers.length) renderTimers(); else document.getElementById('timersList').innerHTML='';
