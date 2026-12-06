@@ -119,12 +119,17 @@
     fill width = calc(var(--pct, 0) * (100% - 14px) + 7px)
   where 14px = thumb diameter and 7px = thumb radius (half of 14px).
 */
+/* Fixed-width time labels so the seek bar never shifts when digits change.
+   5.5ch fits "59:59" even if the font's digits are not perfectly tabular. */
 #ctpElapsed,
 #ctpTotal {
   font-variant-numeric: tabular-nums;
-  min-width: 2.5ch;   /* enough for "59:59" */
-  text-align: right;  /* elapsed right-aligns into its fixed slot */
+  width: 5.5ch;
+  min-width: 5.5ch;
+  flex: 0 0 5.5ch;
 }
+#ctpElapsed { text-align: right; }
+#ctpTotal   { text-align: left; }
 
 .player-seek-bar-wrap{
   flex:1;
