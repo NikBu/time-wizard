@@ -18,6 +18,7 @@ function setAlarmVol(v){
 function setMusicVol(v){
   _musicVol=v/100;
   const lbl=document.getElementById('musicVolLabel'); if(lbl) lbl.textContent=v+'%';
+  const mwLbl=document.getElementById('mwVolLabel'); if(mwLbl) mwLbl.textContent=v+'%';
   const mwSlider=document.getElementById('mwVolSlider'); if(mwSlider && mwSlider.value!==String(v)) mwSlider.value=v;
   const mainSlider=document.getElementById('musicVolSlider'); if(mainSlider && mainSlider.value!==String(v)) mainSlider.value=v;
   if(_musicGain) _musicGain.gain.setTargetAtTime(_musicVol, actx().currentTime, 0.05);
