@@ -673,10 +673,10 @@ function createAmbient(id){
 
 // Fade music during alarm sounds
 const _origPlaySound = playSound;
-playSound = function(type){
+playSound = function(type, vol){
   const mg=_musicGain; const ctx=actx();
   if(mg){ mg.gain.cancelScheduledValues(ctx.currentTime); mg.gain.setTargetAtTime(_musicVol*0.25,ctx.currentTime,0.03); }
-  _origPlaySound(type);
+  _origPlaySound(type, vol);
   if(mg){ mg.gain.setTargetAtTime(_musicVol,ctx.currentTime+1.2,0.25); }
 };
 

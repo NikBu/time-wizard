@@ -90,9 +90,11 @@ function createTimer(){
   if(tot<=0){ showToast('Set a duration first.','error'); return; }
   const name=document.getElementById('timerName').value.trim()||'Timer';
   const sound=document.getElementById('timerSound').value;
+  const boost=_formBoost;
+  const vol=clampVol(document.getElementById('timerVol')?.value, boost);
   const rep=getRepeatCfg();
   if(rep.mode==='increase') rep.base=tot;
-  pushTimer({name,tot,sound,rep});
+  pushTimer({name,tot,sound,rep,vol,boost});
   hideAddForm();
 }
 function addPreset(min,sec,name,sound,mode){
@@ -105,11 +107,78 @@ function addRandomPreset(){
 }
 function pushTimer(o){
   const id=tidx++;
-  timers.push({id,name:o.name,tot:o.tot,orig:o.tot,rem:o.tot,sound:o.sound,rep:JSON.parse(JSON.stringify(o.rep)),running:false,done:false,reps:0,capToMax:true,lastTick:null});
+  timers.push({id,name:o.name,tot:o.tot,orig:o.tot,rem:o.tot,sound:o.sound,vol:clampVol(o.vol,!!o.boost),boost:!!o.boost,volOpen:false,rep:JSON.parse(JSON.stringify(o.rep)),running:false,done:false,reps:0,capToMax:true,lastTick:null});
   if(o.rep.mode==='increase') timers[timers.length-1].rep.base=o.tot;
   _lastTouchedId=id;
   archNotify('timer_add');
   renderTimers(); updateHeaderTimer(); showToast(`Timer "${o.name}" added!`);
+}
+
+// ── Per-timer alarm volume ──────────────────────────────────────────────────
+// Normal scale 0–100%. Boost switches the same-length slider to a 0–300% scale.
+const VOL_MAX = 100, VOL_BOOST_MAX = 300;
+function volMax(boost){ return boost ? VOL_BOOST_MAX : VOL_MAX; }
+function clampVol(v, boost){ v=parseInt(v); return Number.isFinite(v) ? Math.max(0, Math.min(volMax(boost), v)) : 100; }
+function volIcon(v){ return v<=0 ? 'volume-x' : v<50 ? 'volume-1' : 'volume-2'; }
+// Colour zone (boost only): <=100 green, <=200 orange, <=300 red
+function volZone(v){ return v<=100 ? 'green' : v<=200 ? 'orange' : 'red'; }
+function volSliderStyle(v, boost){
+  const pct=(v/volMax(boost)*100).toFixed(2)+'%';
+  return `--slider-pct:${pct};` + (boost ? `--vol-color:var(--vol-${volZone(v)});` : '');
+}
+// Patches slider fill/colour + labels without a full re-render
+function _paintVol(slider, labels, v, boost){
+  if(slider){
+    slider.style.setProperty('--slider-pct', (v/volMax(boost)*100).toFixed(2)+'%');
+    if(boost) slider.style.setProperty('--vol-color', `var(--vol-${volZone(v)})`);
+    else slider.style.removeProperty('--vol-color');
+  }
+  labels.forEach(el=>{ if(!el) return; el.textContent=v+'%'; el.dataset.zone = boost ? volZone(v) : ''; });
+}
+function liveSetTimerVol(id, val){
+  const t=timers.find(x=>x.id===id); if(!t) return;
+  t.vol=clampVol(val, t.boost);
+  _paintVol(document.getElementById('volSlider_'+id), [document.getElementById('volLabel_'+id), document.getElementById('volSum_'+id)], t.vol, t.boost);
+}
+function toggleTimerBoost(id){
+  const t=timers.find(x=>x.id===id); if(!t) return;
+  t.boost=!t.boost;
+  if(!t.boost && t.vol>VOL_MAX){ t.vol=VOL_MAX; showToast('Boost off — volume set to 100%'); }
+  renderTimers();
+}
+// Short test ring at the chosen level (on slider release or Test button)
+let _volTestAt=0;
+function _testRing(snd, vol){
+  if(!snd || snd==='none') return;
+  const now=Date.now(); if(now-_volTestAt<600) return; _volTestAt=now;
+  try{ if(actx().state==='suspended') actx().resume(); }catch(e){}
+  playSound(snd, vol);
+}
+function testTimerVol(id){
+  const t=timers.find(x=>x.id===id); if(t) _testRing(t.sound, t.vol);
+}
+function setTimerVolOpen(id, open){
+  const t=timers.find(x=>x.id===id); if(t) t.volOpen=open;
+}
+// Add-timer form slider
+let _formBoost=false;
+function liveSetFormVol(val){
+  const sl=document.getElementById('timerVol');
+  _paintVol(sl, [document.getElementById('timerVolLabel'), document.getElementById('timerVolVal')], clampVol(val, _formBoost), _formBoost);
+}
+function toggleFormBoost(){
+  _formBoost=!_formBoost;
+  const sl=document.getElementById('timerVol'), btn=document.getElementById('timerBoostBtn');
+  let v=clampVol(sl.value, true);
+  if(!_formBoost && v>VOL_MAX) v=VOL_MAX;
+  sl.max=volMax(_formBoost); sl.value=v;
+  sl.classList.toggle('vol-boost', _formBoost);
+  sl.closest('.timer-vol-track')?.classList.toggle('boosted', _formBoost);
+  if(btn){ btn.classList.toggle('active', _formBoost); btn.setAttribute('aria-pressed', _formBoost); }
+  liveSetFormVol(v);
+}
+function testFormVol(){
+  _testRing(document.getElementById('timerSound')?.value, clampVol(document.getElementById('timerVol')?.value, _formBoost));
 }
 
 // ── Slider fill helper ─────────────────────────────────────────────────────
@@ -155,7 +224,7 @@ function tickAll(){
 }
 
 function timerDone(t){
-  playSound(t.sound); archNotify('timer_done'); t.reps++;
+  playSound(t.sound, t.vol); archNotify('timer_done'); t.reps++;
   showToast(`⏰ "${t.name}" done! (×${t.reps})`,'success');
   const r=t.rep;
   if(r.mode==='once'){
@@ -354,6 +423,21 @@ function renderTimers(){
       <label style="display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-xs);color:var(--color-text-muted);margin-top:var(--space-2);cursor:pointer;">
         <input type="checkbox" id="eCap_${t.id}" ${t.capToMax?'checked':''} onchange="setCapToMax(${t.id},this.checked)" style="width:14px;height:14px;accent-color:var(--color-primary);"> Cap adjustments to original duration
       </label>
+      <details class="timer-vol" ${t.volOpen?'open':''} ontoggle="setTimerVolOpen(${t.id},this.open)">
+        <summary><i data-lucide="${volIcon(t.vol)}" style="width:12px;height:12px;"></i> Alarm volume <span class="timer-vol-sum" id="volSum_${t.id}" data-zone="${t.boost?volZone(t.vol):''}">${t.vol}%</span>${t.boost?'<span class="timer-vol-boost-tag">boost</span>':''}</summary>
+        <div class="timer-vol-row">
+          <div class="timer-vol-track ${t.boost?'boosted':''}">
+            <input type="range" class="time-slider ${t.boost?'vol-boost':''}" id="volSlider_${t.id}" min="0" max="${volMax(t.boost)}" step="1" value="${t.vol}"
+              style="${volSliderStyle(t.vol,t.boost)}"
+              oninput="liveSetTimerVol(${t.id},this.value)"
+              onchange="liveSetTimerVol(${t.id},this.value);testTimerVol(${t.id})">
+            <span class="vol-mark" style="--mark:1/3"></span><span class="vol-mark" style="--mark:2/3"></span>
+          </div>
+          <span class="timer-vol-label" id="volLabel_${t.id}" data-zone="${t.boost?volZone(t.vol):''}">${t.vol}%</span>
+          <button class="btn btn-icon btn-ghost" onclick="testTimerVol(${t.id})" title="Test sound" ${t.sound==='none'?'disabled':''}><i data-lucide="play" style="width:12px;height:12px;"></i></button>
+          <button class="vol-boost-btn ${t.boost?'active':''}" onclick="toggleTimerBoost(${t.id})" aria-pressed="${t.boost}" title="${t.boost?'Boost on (up to 300%) — click to turn off':'Boost: allow up to 300%'}"><i data-lucide="zap" style="width:12px;height:12px;"></i></button>
+        </div>
+      </details>
       <div class="timer-meta" style="margin-top:var(--space-3);">
         <span class="badge">${sndEmoji[t.sound]||'🎧'} ${(_customSounds||[]).find((c,i)=>`custom_${i}`===t.sound)?.name||t.sound}</span>
         <span class="badge accent">${repLabels[t.rep.mode]||t.rep.mode}</span>

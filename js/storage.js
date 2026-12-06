@@ -7,6 +7,8 @@ function buildExportPayload(){
       name: t.name,
       tot: t.orig || t.tot,
       sound: t.sound,
+      vol: t.vol ?? 100,
+      boost: !!t.boost,
       rep: t.rep || {mode:'once'}
     })),
     lists: lists,
@@ -49,14 +51,14 @@ function handleImport(input){
 function applyImportedState(data){
   if(!data || typeof data !== 'object') throw new Error('Bad payload');
   // Timers
-  clearInterval(tick); tick=null; timers=[]; tidx=1;
+  stopTickWorker(); timers=[]; tidx=1;
   if(Array.isArray(data.timers)){
     data.timers.forEach(t => {
       if(!t || typeof t !== 'object') return;
       const tot = Number(t.tot)||0; if(tot<=0) return;
       const id = tidx++;
       const rep = t.rep && typeof t.rep==='object' ? t.rep : {mode:'once'};
-      timers.push({id,name:t.name||'Timer',tot,orig:tot,rem:tot,sound:t.sound||'bell',rep:JSON.parse(JSON.stringify(rep)),running:false,done:false,reps:0,capToMax:true});
+      timers.push({id,name:t.name||'Timer',tot,orig:tot,rem:tot,sound:t.sound||'bell',vol:clampVol(t.vol ?? 100, !!t.boost),boost:!!t.boost,volOpen:false,rep:JSON.parse(JSON.stringify(rep)),running:false,done:false,reps:0,capToMax:true});
     });
   }
   if(timers.length) renderTimers(); else document.getElementById('timersList').innerHTML='';
