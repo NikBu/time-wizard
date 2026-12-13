@@ -1,0 +1,57 @@
+/* DATA & STORAGE TAB */
+.data-intro{margin:calc(-1 * var(--space-2)) 0 var(--space-5);}
+.data-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-4);align-items:start;}
+@media(max-width:760px){.data-grid{grid-template-columns:1fr;}}
+
+.data-card{display:flex;flex-direction:column;gap:var(--space-3);}
+.data-card-head{display:flex;align-items:center;gap:var(--space-2);}
+.data-card-head svg{width:16px;height:16px;color:var(--color-primary);flex-shrink:0;}
+.data-card-head h3{font-family:var(--font-display);font-size:var(--text-base);font-weight:700;margin:0;flex:1;}
+.data-soon{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;padding:2px 8px;border-radius:var(--radius-full);background:var(--color-surface-offset);color:var(--color-text-faint);border:1px dashed var(--color-border);}
+.data-desc{font-size:var(--text-sm);color:var(--color-text-muted);margin:0;}
+
+/* Setting rows */
+.data-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);padding:var(--space-2) 0;}
+.data-row + .data-row, .data-usage + .data-row{border-top:1px solid var(--color-divider);}
+.data-row > .badge{white-space:nowrap;flex-shrink:0;}
+.data-row-text{display:flex;flex-direction:column;gap:2px;min-width:0;}
+.data-row-text strong{font-size:var(--text-sm);font-weight:600;}
+.data-row-text span{font-size:var(--text-xs);color:var(--color-text-muted);}
+.data-toggle{cursor:pointer;}
+.data-toggle input[type=checkbox]{width:16px;height:16px;flex-shrink:0;accent-color:var(--color-primary);cursor:pointer;}
+
+/* Usage meter */
+.data-usage{display:flex;flex-direction:column;gap:var(--space-1);}
+.data-usage-bar{height:6px;border-radius:var(--radius-full);background:var(--color-surface-dynamic);overflow:hidden;}
+.data-usage-fill{height:100%;width:0;border-radius:inherit;background:var(--color-primary);transition:width .4s ease;}
+.data-usage-text{font-size:var(--text-xs);color:var(--color-text-muted);font-variant-numeric:tabular-nums;}
+
+/* "Include audio" callout — intentionally prominent so first-time users notice it */
+.data-callout{display:flex;align-items:flex-start;gap:var(--space-3);padding:var(--space-3);border-radius:var(--radius-lg);
+  border:1px solid var(--color-primary);background:var(--color-primary-highlight);cursor:pointer;}
+.data-callout input{width:16px;height:16px;margin-top:2px;flex-shrink:0;accent-color:var(--color-primary);cursor:pointer;}
+.data-callout input:disabled{cursor:not-allowed;}
+.data-callout div{display:flex;flex-direction:column;gap:2px;}
+.data-callout strong{font-size:var(--text-sm);color:var(--color-primary);}
+.data-callout span{font-size:var(--text-xs);color:var(--color-text-muted);}
+.data-callout-note{font-style:normal;color:var(--color-text-faint);}
+
+/* Import mode radios */
+.data-radio-group{display:flex;flex-direction:column;gap:var(--space-2);}
+.data-radio{display:flex;align-items:flex-start;gap:var(--space-2);padding:var(--space-2) var(--space-3);border:1px solid var(--color-border);border-radius:var(--radius-md);cursor:pointer;transition:border-color var(--trans),background var(--trans);}
+.data-radio:has(input:checked){border-color:var(--color-primary);background:var(--color-primary-highlight);}
+.data-radio input{margin-top:3px;accent-color:var(--color-primary);}
+.data-radio div{display:flex;flex-direction:column;gap:2px;}
+.data-radio strong{font-size:var(--text-sm);}
+.data-radio span{font-size:var(--text-xs);color:var(--color-text-muted);}
+.data-radio.is-disabled{opacity:.55;cursor:not-allowed;}
+
+/* Audio stats */
+.data-stats{display:flex;gap:var(--space-3);}
+.data-stat{flex:1;display:flex;flex-direction:column;align-items:center;padding:var(--space-3);border-radius:var(--radius-lg);background:var(--color-surface-offset);font-size:var(--text-xs);color:var(--color-text-muted);}
+.data-stat-num{font-family:var(--font-display);font-size:var(--text-xl);font-weight:700;color:var(--color-text);font-variant-numeric:tabular-nums;}
+.data-btn-row{display:flex;flex-wrap:wrap;gap:var(--space-2);}
+
+.data-card .btn:disabled{opacity:.5;cursor:not-allowed;pointer-events:none;}
+.data-card--danger{border-color:var(--color-error-highlight);}
+.data-card--danger .data-card-head svg{color:var(--color-error);}

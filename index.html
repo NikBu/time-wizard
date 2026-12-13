@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="./css/companion.css">
 <link rel="stylesheet" href="./css/themes.css">
 <link rel="stylesheet" href="./css/music.css">
+<link rel="stylesheet" href="./css/data.css">
 </head>
 <body>
 
@@ -70,6 +71,7 @@
   <button class="tab-btn" role="tab" data-tab="companion"><i data-lucide="sparkles" style="width:14px;height:14px;"></i> Companion</button>
   <button class="tab-btn" role="tab" data-tab="themes"><i data-lucide="palette" style="width:14px;height:14px;"></i> Themes</button>
   <button class="tab-btn" role="tab" data-tab="music"><i data-lucide="music" style="width:14px;height:14px;"></i> Music</button>
+  <button class="tab-btn" role="tab" data-tab="data"><i data-lucide="database" style="width:14px;height:14px;"></i> Data</button>
 </nav>
 
 <main>
@@ -411,6 +413,99 @@
   </div>
 </section>
 
+<!-- DATA PANEL -->
+<section class="tab-panel" id="panel-data">
+  <h2 class="card-title">Data &amp; Storage</h2>
+  <p class="text-muted text-sm data-intro">Manage how TimeWizard saves your timers, lists, settings and audio on this device.</p>
+  <div class="data-grid">
+
+    <!-- Storage overview -->
+    <div class="card data-card">
+      <div class="data-card-head"><i data-lucide="hard-drive"></i><h3>Storage on this device</h3></div>
+      <div class="data-usage">
+        <div class="data-usage-bar"><div class="data-usage-fill" id="dataUsageFill"></div></div>
+        <div class="data-usage-text" id="dataUsageText">Checking…</div>
+      </div>
+      <div class="data-row">
+        <div class="data-row-text">
+          <strong>Permanent storage</strong>
+          <span id="dataPersistText">Checking…</span>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="dataPersistBtn" onclick="dataRequestPersist()">Request</button>
+      </div>
+    </div>
+
+    <!-- Saving & restore -->
+    <div class="card data-card">
+      <div class="data-card-head"><i data-lucide="save"></i><h3>Saving &amp; restore</h3><span class="data-soon">Phase 1</span></div>
+      <div class="data-row">
+        <div class="data-row-text">
+          <strong>Save automatically</strong>
+          <span>Saves shortly after each change and when the tab is hidden or closed.</span>
+        </div>
+        <span class="badge" id="dataLastSaved">Not saved yet</span>
+      </div>
+      <label class="data-row data-toggle">
+        <div class="data-row-text">
+          <strong>Resume running timers after reload</strong>
+          <span>When off, timers come back paused with their remaining time.</span>
+        </div>
+        <input type="checkbox" id="dataResumeTimers" checked onchange="dataSetSetting('resumeTimers', this.checked)">
+      </label>
+    </div>
+
+    <!-- Export -->
+    <div class="card data-card">
+      <div class="data-card-head"><i data-lucide="download"></i><h3>Export</h3></div>
+      <p class="data-desc">Download a backup file with your timers, lists, rewards and settings.</p>
+      <label class="data-callout" id="dataAudioCallout">
+        <input type="checkbox" id="dataExportAudio" disabled>
+        <div>
+          <strong>Include audio files</strong>
+          <span>Adds your uploaded alarm sounds and music tracks. Files can be large. <em class="data-callout-note" id="dataAudioNote">Available after audio storage is added (Phase 2).</em></span>
+        </div>
+      </label>
+      <button class="btn btn-primary" onclick="dataExport()"><i data-lucide="download" style="width:13px;height:13px;"></i> Export backup</button>
+    </div>
+
+    <!-- Import -->
+    <div class="card data-card">
+      <div class="data-card-head"><i data-lucide="upload"></i><h3>Import</h3></div>
+      <p class="data-desc">Load a backup file exported from TimeWizard.</p>
+      <div class="data-radio-group" role="radiogroup" aria-label="Import mode">
+        <label class="data-radio"><input type="radio" name="dataImportMode" value="replace" checked>
+          <div><strong>Replace</strong><span>Current data is replaced by the file.</span></div></label>
+        <label class="data-radio is-disabled"><input type="radio" name="dataImportMode" value="merge" disabled>
+          <div><strong>Merge</strong><span>Adds the file's items to your current data. Coming in Phase 3.</span></div></label>
+      </div>
+      <button class="btn btn-secondary" onclick="dataImport()"><i data-lucide="upload" style="width:13px;height:13px;"></i> Choose file…</button>
+    </div>
+
+    <!-- Audio library -->
+    <div class="card data-card">
+      <div class="data-card-head"><i data-lucide="music-2"></i><h3>Audio library</h3><span class="data-soon">Phase 2</span></div>
+      <div class="data-stats">
+        <div class="data-stat"><span class="data-stat-num" id="dataAlarmCount">0</span><span>alarm sounds</span></div>
+        <div class="data-stat"><span class="data-stat-num" id="dataTrackCount">0</span><span>music tracks</span></div>
+      </div>
+      <p class="data-desc">Uploaded audio is currently lost on refresh. Once it's stored on this device, you can free space here.</p>
+      <div class="data-btn-row">
+        <button class="btn btn-danger btn-sm" disabled>Delete alarm sounds</button>
+        <button class="btn btn-danger btn-sm" disabled>Delete music tracks</button>
+        <button class="btn btn-danger btn-sm" disabled>Delete all audio</button>
+      </div>
+    </div>
+
+    <!-- Danger zone -->
+    <div class="card data-card data-card--danger">
+      <div class="data-card-head"><i data-lucide="alert-triangle"></i><h3>Reset</h3><span class="data-soon">Phase 3</span></div>
+      <p class="data-desc">Delete everything TimeWizard has saved on this device and start fresh. Export a backup first.</p>
+      <button class="btn btn-danger" disabled><i data-lucide="trash-2" style="width:13px;height:13px;"></i> Reset all data</button>
+    </div>
+
+  </div>
+</section>
+
 </main>
 
 <!-- Confirm Modal -->
@@ -556,6 +651,7 @@
 <script src="./js/rewards.js"></script>
 <script src="./js/themes.js"></script>
 <script src="./js/music.js"></script>
+<script src="./js/data.js"></script>
 <script src="./js/main.js"></script>
 </body>
 </html>
