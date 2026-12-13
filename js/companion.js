@@ -371,3 +371,16 @@ function archOnImport() { archEvent('import'); }
 function archOnMusicOn()  { archEvent('music_on');  }
 function archOnMusicOff() { archEvent('music_off'); }
 function archOnThemeChange() { archEvent('theme_change'); }
+
+// ── PERSISTENCE ───────────────────────────────────────────────────────────────
+registerStore('companion', {
+  save(){ return { enabled:arch.enabled, xp:arch.xp, mood:arch.mood, focus:arch.focus, energy:arch.energy }; },
+  load(d){
+    ['xp','mood','focus','energy'].forEach(k=>{ if(Number.isFinite(d[k])) arch[k] = d[k]; });
+    updateArchStats();
+    if(typeof d.enabled==='boolean' && d.enabled!==arch.enabled){
+      setArchEnabled(d.enabled);
+      const cb = document.getElementById('archEnabled'); if(cb) cb.checked = d.enabled;
+    }
+  },
+});

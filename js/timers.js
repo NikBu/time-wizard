@@ -223,9 +223,12 @@ function tickAll(){
   updateHeaderTimer();
 }
 
-function timerDone(t){
-  playSound(t.sound, t.vol); archNotify('timer_done'); t.reps++;
-  showToast(`⏰ "${t.name}" done! (×${t.reps})`,'success');
+// opts.silent: completion detected after a reload (no sound, no companion event, no toast)
+function timerDone(t, opts){
+  const silent = !!(opts && opts.silent);
+  if(!silent){ playSound(t.sound, t.vol); archNotify('timer_done'); }
+  t.reps++;
+  if(!silent) showToast(`⏰ "${t.name}" done! (×${t.reps})`,'success');
   const r=t.rep;
   if(r.mode==='once'){
     t.running=false; t.rem=t.orig; t.tot=t.orig;
@@ -569,4 +572,65 @@ document.addEventListener('click', e=>{
   if(drop && drop.classList.contains('htd-open') && !drop.contains(e.target)){
     drop.classList.remove('htd-open');
   }
+});
+
+// ── PERSISTENCE ───────────────────────────────────────────────────────────
+// Running timers are saved as an absolute end time (endAt), so the snapshot
+// doesn't change on every tick and the remaining time can be recomputed later.
+registerStore('timers', {
+  save(){
+    return {
+      items: timers.map(t=>{
+        const o = { id:t.id, name:t.name, tot:t.tot, orig:t.orig, sound:t.sound, vol:t.vol, boost:!!t.boost,
+          rep:t.rep, reps:t.reps, capToMax:t.capToMax, running:!!t.running };
+        if(t.running) o.endAt = Math.round((t.lastTick ?? Date.now()) + t.rem*1000);
+        else o.rem = Math.round(t.rem*1000)/1000;
+        return o;
+      }),
+      pinned: _pinnedTimerId,
+    };
+  },
+  load(d, ctx){
+    stopTickWorker();
+    timers = []; tidx = 1;
+    const now = Date.now();
+    const resume = ctx.source==='session' && (typeof dataSettings==='undefined' || dataSettings.resumeTimers);
+    const finished = [];
+    (d.items||[]).forEach(s=>{
+      if(!s || typeof s!=='object') return;
+      const orig = Number(s.orig ?? s.tot) || 0; if(orig<=0) return;
+      const tot  = Number(s.tot) || orig;
+      const id   = Number.isInteger(s.id) && !timers.some(x=>x.id===s.id) ? s.id : null;
+      const t = { id: id ?? 0, name:s.name||'Timer', tot, orig, rem:tot,
+        sound:s.sound||'bell', vol:clampVol(s.vol ?? 100, !!s.boost), boost:!!s.boost, volOpen:false,
+        rep: s.rep && typeof s.rep==='object' ? JSON.parse(JSON.stringify(s.rep)) : {mode:'once'},
+        running:false, done:false, reps:Number(s.reps)||0, capToMax:s.capToMax!==false, lastTick:null };
+      if(s.running && Number.isFinite(s.endAt)){
+        if(resume){
+          const left = (s.endAt - now)/1000;
+          if(left > 0){ t.rem = left; t.running = true; t.lastTick = now; }
+          else { t.rem = 0; t.running = true; timerDone(t, {silent:true}); finished.push(t.name); }
+        } else {
+          // Restore paused, with the time that was left when the app was closed
+          t.rem = Math.max(0, Math.min((s.endAt - (ctx.savedAt||now))/1000, Math.max(tot, orig)));
+        }
+      } else {
+        t.rem = Number.isFinite(s.rem) ? Math.max(0, s.rem) : tot;
+      }
+      timers.push(t);
+    });
+    // Assign ids: keep saved ones, give new ones to the rest
+    let maxId = timers.reduce((m,t)=>Math.max(m,t.id||0),0);
+    timers.forEach(t=>{ if(!t.id) t.id = ++maxId; });
+    tidx = maxId + 1;
+    _pinnedTimerId = timers.some(t=>t.id===d.pinned) ? d.pinned : null;
+    _lastTouchedId = timers.length ? timers[timers.length-1].id : null;
+    if(timers.some(t=>t.running)) startTickWorker();
+    renderTimers(); updateHeaderTimer();
+    if(finished.length){
+      showToast(finished.length===1
+        ? `⏰ "${finished[0]}" finished while the app was closed.`
+        : `⏰ ${finished.length} timers finished while the app was closed.`, 'info');
+    }
+  },
 });

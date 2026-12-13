@@ -93,8 +93,9 @@ function playSound(type, vol){
         a.volume = Math.min(1, _alarmVol * v);
       }
       a.play().catch(()=>{});
+      return;
     }
-    return;
+    type = 'bell'; // sound file no longer available (e.g. after reload) — fall back
   }
   let out = null;
   try{
@@ -167,3 +168,12 @@ function playSound(type, vol){
   // Release the per-call gain node once the longest sound (drum, ~2.2s) has finished
   if(out) setTimeout(()=>out.release(), 4000);
 }
+
+// ── PERSISTENCE ───────────────────────────────────────────────────────────
+registerStore('audio', {
+  save(){ return { alarmVol:Math.round(_alarmVol*100), musicVol:Math.round(_musicVol*100) }; },
+  load(d){
+    if(Number.isFinite(d.alarmVol)) setAlarmVol(Math.max(0, Math.min(100, d.alarmVol)));
+    if(Number.isFinite(d.musicVol)) setMusicVol(Math.max(0, Math.min(100, d.musicVol)));
+  },
+});

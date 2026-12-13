@@ -26,6 +26,7 @@ if ('serviceWorker' in navigator) {
     applyThemeVars();
   });
   window._getMode = () => mode;
+  window._setMode = m => { if(m!=='dark' && m!=='light') return; mode = m; root.setAttribute('data-theme', mode); updateIcon(); };
 })();
 
 // ── TABS ────────────────────────────────────────────────
@@ -52,7 +53,7 @@ archSetMode('idle');
 // ── DEFAULT LIST: Getting Started ─────────────────────────────
 // Showcases subtasks, collapsed groups, and drag-reorder.
 // IDs are assigned via tidxc++ so they stay consistent with the counter.
-(function seedGettingStarted(){
+function seedGettingStarted(){
   // We need stable IDs to wire up pid references, so capture them before pushing.
   const id = (function(){ const ids = {};
     const keys = ['explore','t1','t2','t3','setup','s1','s2','s3','s4','earn','e1','e2','e3'];
@@ -82,5 +83,13 @@ archSetMode('idle');
 
   ]});
 
-  renderLists(); selectList(1);
-})();
+  renderLists(); selectList(lists[lists.length-1].id);
+}
+
+// ── STARTUP: restore saved data, or seed defaults on first visit ─────────
+// Runs after DOMContentLoaded so it comes after rewardsInit() seeds rewards.
+document.addEventListener('DOMContentLoaded', () => {
+  const restored = storageLoad();
+  if(!restored) seedGettingStarted();
+  storageStart();
+});

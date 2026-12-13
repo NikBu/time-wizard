@@ -54,7 +54,7 @@
     <button class="icon-btn" onclick="exportData()" aria-label="Export data" title="Export data">
       <i data-lucide="download-cloud" style="width:16px;height:16px;"></i>
     </button>
-    <button class="icon-btn" onclick="document.getElementById('importFile').click()" aria-label="Import data" title="Import data">
+    <button class="icon-btn" onclick="dataImport()" aria-label="Import data" title="Import data">
       <i data-lucide="upload-cloud" style="width:16px;height:16px;"></i>
     </button>
     <button class="icon-btn" data-theme-toggle aria-label="Toggle theme" title="Toggle theme">
@@ -437,7 +437,7 @@
 
     <!-- Saving & restore -->
     <div class="card data-card">
-      <div class="data-card-head"><i data-lucide="save"></i><h3>Saving &amp; restore</h3><span class="data-soon">Phase 1</span></div>
+      <div class="data-card-head"><i data-lucide="save"></i><h3>Saving &amp; restore</h3></div>
       <div class="data-row">
         <div class="data-row-text">
           <strong>Save automatically</strong>
@@ -642,10 +642,10 @@
   </div>
 </div>
 
+<script src="./js/storage.js"></script>
 <script src="./js/audio.js"></script>
 <script src="./js/ui.js"></script>
 <script src="./js/timers.js"></script>
-<script src="./js/storage.js"></script>
 <script src="./js/checklist.js"></script>
 <script src="./js/companion.js"></script>
 <script src="./js/rewards.js"></script>

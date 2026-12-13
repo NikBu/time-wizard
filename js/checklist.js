@@ -1086,3 +1086,23 @@ function updateHeaderPts(){
   const lvl=document.getElementById('owlLevel'); if(lvl) lvl.textContent=Math.floor(totalPts/100)+1;
   const wiz=document.getElementById('owlWisdom'); if(wiz) wiz.textContent=totalPts;
 }
+
+// ── PERSISTENCE ───────────────────────────────────────────────────────────
+registerStore('checklists', {
+  save(){ return { lists, activeList, totalPts, settings: checklistSettings }; },
+  load(d){
+    lists = Array.isArray(d.lists) ? JSON.parse(JSON.stringify(d.lists)) : [];
+    lidx  = lists.reduce((m,l)=>Math.max(m,l.id||0),0)+1;
+    tidxc = lists.reduce((m,l)=>Math.max(m, ...(Array.isArray(l.tasks)?l.tasks.map(t=>t.id||0):[0])),0)+1;
+    if(Number.isFinite(d.totalPts)) totalPts = Math.max(0, d.totalPts);
+    if(d.settings && typeof d.settings==='object'){
+      Object.keys(checklistSettings).forEach(k=>{ if(k in d.settings) checklistSettings[k]=d.settings[k]; });
+    }
+    _applyChecklistSettings();
+    updateHeaderPts();
+    activeList = lists.some(l=>l.id===d.activeList) ? d.activeList : (lists[0] ? lists[0].id : null);
+    renderLists();
+    if(activeList) renderChecklist();
+    else document.getElementById('checklistMain').innerHTML='<div style="text-align:center;padding:var(--space-12);color:var(--color-text-faint);font-size:var(--text-sm);"><p>Select or create a list.</p></div>';
+  },
+});

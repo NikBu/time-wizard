@@ -684,3 +684,33 @@ document.addEventListener('click',e=>{
   const btn = e.target.closest('#musicPlayBtn,#mwPlayBtn');
   if(btn && actx().state==='suspended') actx().resume();
 });
+
+// ── PERSISTENCE ───────────────────────────────────────────────────────────────
+// Phase 1: playlists and player settings. Uploaded track files aren't stored yet
+// (Phase 2), so track IDs that no longer exist are dropped on load.
+registerStore('music', {
+  save(){
+    return {
+      playlists: _playlists.filter(p=>!p.locked).map(p=>({ id:p.id, name:p.name, trackIds:[...p.trackIds] })),
+      activePlaylist: _activePLId,
+      repeat: _playlistRepeatMode,
+      shuffle: _shuffleMode,
+    };
+  },
+  load(d){
+    const known = id => AMBIENTS.some(a=>a.id===id) || _trackLib.some(t=>t.id===id);
+    if(Array.isArray(d.playlists)){
+      _playlists = d.playlists.filter(p=>p && p.id && p.id!=='__ambients__').map(p=>({
+        id:p.id, name:String(p.name||'Playlist'), locked:false,
+        trackIds:(Array.isArray(p.trackIds)?p.trackIds:[]).filter(known),
+      }));
+      _activePLId = null;
+      _initPlaylists();
+      if(_playlists.some(p=>p.id===d.activePlaylist)) _activePLId = d.activePlaylist;
+    }
+    if(['off','all','one'].includes(d.repeat)) _playlistRepeatMode = d.repeat;
+    if(typeof d.shuffle==='boolean') _shuffleMode = d.shuffle;
+    renderPlaylists(); renderTrackList(); updatePlayerUI(); updateMusicWidget();
+    _updateRepeatBtn(); _updateShuffleBtn();
+  },
+});

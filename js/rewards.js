@@ -1,6 +1,6 @@
 // ── REWARD CABINET ────────────────────────────────────────────────────────────
 // totalPts is declared and owned by checklist.js — do NOT redeclare it here.
-// Data is intentionally in-memory only (no localStorage) until storage.js rework.
+// Persisted via registerStore('rewards') at the bottom of this file.
 
 let rewards       = [];
 let rewardHistory = [];
@@ -332,3 +332,15 @@ function rewardsInit() {
 }
 
 document.addEventListener('DOMContentLoaded', rewardsInit);
+
+// ── PERSISTENCE ───────────────────────────────────────────────────────────────
+// rewardsInit() seeds defaults on DOMContentLoaded; saved data (loaded later in
+// main.js) replaces them.
+registerStore('rewards', {
+  save(){ return { items: rewards, history: rewardHistory }; },
+  load(d){
+    if(Array.isArray(d.items))   rewards = JSON.parse(JSON.stringify(d.items));
+    if(Array.isArray(d.history)) rewardHistory = JSON.parse(JSON.stringify(d.history));
+    rewardsRender();
+  },
+});

@@ -65,3 +65,13 @@ function renderThemes(){
       </div>
     </div>`).join('');
 }
+
+// ── PERSISTENCE ───────────────────────────────────────────────────────────────
+registerStore('theme', {
+  save(){ return { id: activeThemeId, mode: window._getMode ? window._getMode() : null }; },
+  load(d){
+    if(d.id && THEMES.some(t=>t.id===d.id)) activeThemeId = d.id;
+    if((d.mode==='dark' || d.mode==='light') && window._setMode) window._setMode(d.mode);
+    applyThemeVars(); renderThemes();
+  },
+});

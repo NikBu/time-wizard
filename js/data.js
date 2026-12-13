@@ -3,13 +3,37 @@
 // will be expanded in Phase 1 (autosave/restore), Phase 2 (audio in IndexedDB)
 // and Phase 3 (export/import v2, merge, reset).
 
-// Settings owned by the Data tab. Persisted once Phase 1 storage lands.
+// Settings owned by the Data tab. Loaded first (order 0) so other stores can read them.
 const dataSettings = {
   resumeTimers: true,   // resume running timers after reload (off = restore paused)
 };
 function dataSetSetting(key, value){
   if(!(key in dataSettings)) return;
   dataSettings[key] = value;
+  storageMarkDirty();
+}
+registerStore('settings', {
+  order: 0,
+  save(){ return { ...dataSettings }; },
+  load(d){
+    if(typeof d.resumeTimers==='boolean') dataSettings.resumeTimers = d.resumeTimers;
+    const cb=document.getElementById('dataResumeTimers'); if(cb) cb.checked = dataSettings.resumeTimers;
+  },
+});
+
+// "Last saved" indicator — called by storage.js after each successful write
+let _dataSavedTick = null;
+function dataOnSaved(ts){
+  _dataRenderSaved(ts);
+  if(!_dataSavedTick) _dataSavedTick = setInterval(()=>_dataRenderSaved(storageLastSavedAt()), 30000);
+}
+function _dataRenderSaved(ts){
+  const el=document.getElementById('dataLastSaved'); if(!el || !ts) return;
+  const s = Math.round((Date.now()-ts)/1000);
+  el.textContent = s < 45 ? 'Saved just now'
+    : s < 3600 ? `Saved ${Math.round(s/60)} min ago`
+    : 'Saved at ' + new Date(ts).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  el.title = new Date(ts).toLocaleString();
 }
 
 function _fmtBytes(n){
@@ -68,7 +92,7 @@ function dataImport(){
   }
 }
 
-function dataRefreshAll(){ dataRefreshUsage(); dataRefreshPersist(); dataRefreshAudioStats(); }
+function dataRefreshAll(){ dataRefreshUsage(); dataRefreshPersist(); dataRefreshAudioStats(); _dataRenderSaved(storageLastSavedAt()); }
 
 // Refresh whenever the Data tab is opened
 document.querySelector('.tab-btn[data-tab="data"]')?.addEventListener('click', dataRefreshAll);
