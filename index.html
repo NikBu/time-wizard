@@ -462,7 +462,7 @@
         <input type="checkbox" id="dataExportAudio" disabled>
         <div>
           <strong>Include audio files</strong>
-          <span>Adds your uploaded alarm sounds and music tracks. Files can be large. <em class="data-callout-note" id="dataAudioNote">Available after audio storage is added (Phase 2).</em></span>
+          <span>Adds your uploaded alarm sounds and music tracks. Files can be large. <em class="data-callout-note" id="dataAudioNote">Coming in Phase 3.</em></span>
         </div>
       </label>
       <button class="btn btn-primary" onclick="dataExport()"><i data-lucide="download" style="width:13px;height:13px;"></i> Export backup</button>
@@ -483,16 +483,16 @@
 
     <!-- Audio library -->
     <div class="card data-card">
-      <div class="data-card-head"><i data-lucide="music-2"></i><h3>Audio library</h3><span class="data-soon">Phase 2</span></div>
+      <div class="data-card-head"><i data-lucide="music-2"></i><h3>Audio library</h3></div>
       <div class="data-stats">
-        <div class="data-stat"><span class="data-stat-num" id="dataAlarmCount">0</span><span>alarm sounds</span></div>
-        <div class="data-stat"><span class="data-stat-num" id="dataTrackCount">0</span><span>music tracks</span></div>
+        <div class="data-stat"><span class="data-stat-num" id="dataAlarmCount">0</span><span>alarm sounds</span><span class="data-stat-size" id="dataAlarmSize">0 B</span></div>
+        <div class="data-stat"><span class="data-stat-num" id="dataTrackCount">0</span><span>music tracks</span><span class="data-stat-size" id="dataTrackSize">0 B</span></div>
       </div>
-      <p class="data-desc">Uploaded audio is currently lost on refresh. Once it's stored on this device, you can free space here.</p>
+      <p class="data-desc" id="dataAudioDesc">Uploaded sounds and tracks are stored on this device. Delete them here to free space.</p>
       <div class="data-btn-row">
-        <button class="btn btn-danger btn-sm" disabled>Delete alarm sounds</button>
-        <button class="btn btn-danger btn-sm" disabled>Delete music tracks</button>
-        <button class="btn btn-danger btn-sm" disabled>Delete all audio</button>
+        <button class="btn btn-danger btn-sm" id="dataDelAlarms" onclick="dataDeleteAudio('alarm')">Delete alarm sounds</button>
+        <button class="btn btn-danger btn-sm" id="dataDelTracks" onclick="dataDeleteAudio('track')">Delete music tracks</button>
+        <button class="btn btn-danger btn-sm" id="dataDelAll" onclick="dataDeleteAudio('all')">Delete all audio</button>
       </div>
     </div>
 
@@ -643,6 +643,7 @@
 </div>
 
 <script src="./js/storage.js"></script>
+<script src="./js/audiolib.js"></script>
 <script src="./js/audio.js"></script>
 <script src="./js/ui.js"></script>
 <script src="./js/timers.js"></script>

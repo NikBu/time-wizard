@@ -76,9 +76,35 @@ async function dataRequestPersist(){
 }
 
 function dataRefreshAudioStats(){
-  const a=document.getElementById('dataAlarmCount'), t=document.getElementById('dataTrackCount');
-  if(a) a.textContent = (typeof _customSounds!=='undefined' ? _customSounds.length : 0);
-  if(t) t.textContent = (typeof _trackLib!=='undefined' ? _trackLib.length : 0);
+  const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
+  const sum=arr=>arr.reduce((n,x)=>n+(x.size||0),0);
+  set('dataAlarmCount', _customSounds.length); set('dataAlarmSize', _fmtBytes(sum(_customSounds)));
+  set('dataTrackCount', _trackLib.length);     set('dataTrackSize', _fmtBytes(sum(_trackLib)));
+  const dis=(id,v)=>{ const el=document.getElementById(id); if(el) el.disabled=v; };
+  dis('dataDelAlarms', !_customSounds.length); dis('dataDelTracks', !_trackLib.length);
+  dis('dataDelAll', !_customSounds.length && !_trackLib.length);
+  if(!audioLibPersistent()) set('dataAudioDesc', 'This browser does not allow storing audio here, so uploads are lost on refresh.');
+}
+
+function dataDeleteAudio(kind){
+  const sum=arr=>arr.reduce((n,x)=>n+(x.size||0),0);
+  const alarms = kind!=='track' ? _customSounds.map(s=>s.id) : [];
+  const tracks = kind!=='alarm' ? _trackLib.map(t=>t.id) : [];
+  if(!alarms.length && !tracks.length) return;
+  const parts = [];
+  if(alarms.length) parts.push(`${alarms.length} alarm sound${alarms.length>1?'s':''}`);
+  if(tracks.length) parts.push(`${tracks.length} music track${tracks.length>1?'s':''}`);
+  const bytes = (alarms.length?sum(_customSounds):0) + (tracks.length?sum(_trackLib):0);
+  const extra = alarms.length ? ' Timers using these sounds will switch to the Bell.' : '';
+  askConfirm(`${parts.join(' and ')} (${_fmtBytes(bytes)}) will be deleted from this device.${extra}`,
+    'Delete audio?', 'Delete', async ok=>{
+      if(!ok) return;
+      let n = 0;
+      if(alarms.length) n += await deleteCustomSounds(alarms);
+      if(tracks.length) n += await deleteTracks(tracks);
+      if(n) showToast(`Deleted ${n} file${n>1?'s':''}.`, 'success');
+      dataRefreshAll();
+    });
 }
 
 // Export / import currently delegate to the existing v1 functions in storage.js

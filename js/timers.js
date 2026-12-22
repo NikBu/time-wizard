@@ -371,6 +371,11 @@ function fmt(s){ s=Math.max(0,Math.round(s)); const h=Math.floor(s/3600),m=Math.
 const repLabels={once:'Once',fixed:'Repeating',increase:'↑ Increasing',decrease:'↓ Decreasing',custom:'Custom Seq',fibonacci:'Fibonacci',random:'Random'};
 const sndEmoji={bell:'🔔',trombone:'🎺',harp:'🎵',chime:'🎶',drum:'🥁',bounce:'🎷',none:'🔇'};
 
+function _soundLabel(snd){
+  if(sndEmoji[snd]) return snd;
+  const cs = _customSoundById(snd);
+  return cs ? cs.name : 'bell (sound missing)';
+}
 function renderTimers(){
   const el=document.getElementById('timersList');
   if(!timers.length){ el.innerHTML='<div style="text-align:center;padding:var(--space-12);color:var(--color-text-faint);font-size:var(--text-sm);"><i data-lucide="timer" style="width:36px;height:36px;margin:0 auto var(--space-3);opacity:.3;"></i><p>No timers yet.</p></div>'; lucide.createIcons(); return; }
@@ -389,7 +394,7 @@ function renderTimers(){
       ['bounce','🎷','Bounce'],
       ['none','🔇','Silent'],
     ].map(([v,e,l])=>`<option value="${v}" ${t.sound===v?'selected':''}>${e} ${l}</option>`).join('');
-    const customOpts=(_customSounds||[]).map((cs,i)=>`<option value="custom_${i}" ${t.sound===`custom_${i}`?'selected':''}>🎧 ${cs.name}</option>`).join('');
+    const customOpts=(_customSounds||[]).map(cs=>`<option value="${cs.id}" ${t.sound===cs.id?'selected':''}>🎧 ${cs.name}</option>`).join('');
     const editHrs =Math.floor(t.orig/3600);
     const editMins=Math.floor((t.orig%3600)/60);
     const editSecs=t.orig%60;
@@ -442,7 +447,7 @@ function renderTimers(){
         </div>
       </details>
       <div class="timer-meta" style="margin-top:var(--space-3);">
-        <span class="badge">${sndEmoji[t.sound]||'🎧'} ${(_customSounds||[]).find((c,i)=>`custom_${i}`===t.sound)?.name||t.sound}</span>
+        <span class="badge">${sndEmoji[t.sound]||'🎧'} ${_soundLabel(t.sound)}</span>
         <span class="badge accent">${repLabels[t.rep.mode]||t.rep.mode}</span>
         ${t.reps>0?`<span class="badge gold">×${t.reps}</span>`:''}
       </div>

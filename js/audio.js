@@ -75,10 +75,10 @@ const ALARM_VOL_MAX = 300;
 function playSound(type, vol){
   if(type==='none') return;
   const v = Math.max(0, Math.min(ALARM_VOL_MAX, Number.isFinite(+vol) ? +vol : 100)) / 100;
-  if(type && type.startsWith('custom_')){
-    const i = parseInt(type.split('_')[1]);
-    const cs = (typeof _customSounds !== 'undefined') && _customSounds[i];
-    if(cs){
+  // Uploaded sound: value is its id ('al_...'). Old 'custom_N' values no longer resolve.
+  if(type && (type.startsWith('al_') || type.startsWith('custom_'))){
+    const cs = (typeof _customSoundById === 'function') && _customSoundById(type);
+    if(cs && cs.url){
       try{ actx(); if(_actx.state==='suspended') _actx.resume(); }catch(e){}
       const a = new Audio(cs.url);
       if(v > 1){

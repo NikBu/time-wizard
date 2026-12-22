@@ -88,7 +88,9 @@ function seedGettingStarted(){
 
 // ── STARTUP: restore saved data, or seed defaults on first visit ─────────
 // Runs after DOMContentLoaded so it comes after rewardsInit() seeds rewards.
-document.addEventListener('DOMContentLoaded', () => {
+// The audio library is read first so playlists and timers can find their files.
+document.addEventListener('DOMContentLoaded', async () => {
+  try{ await audioLibInit(); }catch(e){ console.error('[startup] audio library failed', e); }
   const restored = storageLoad();
   if(!restored) seedGettingStarted();
   storageStart();

@@ -192,8 +192,11 @@ function renderTrackList(){
         <button class="btn btn-ghost btn-sm" onclick="openAddToPlaylistModal('${tid}')" title="Add to playlist">
           <i data-lucide="list-plus" style="width:12px;height:12px;"></i>
         </button>
-        <button class="btn btn-ghost btn-sm" onclick="removeTrackFromPlaylist('${tid}')" title="Remove from playlist">
+        ${pl.id!=='__custom__' ? `<button class="btn btn-ghost btn-sm" onclick="removeTrackFromPlaylist('${tid}')" title="Remove from playlist">
           <i data-lucide="x" style="width:12px;height:12px;"></i>
+        </button>` : ''}
+        <button class="btn btn-ghost btn-sm" onclick="confirmDeleteTrack('${tid}')" title="Delete from device">
+          <i data-lucide="trash-2" style="width:12px;height:12px;"></i>
         </button>
       </span>` : ''}
     </div>`;
@@ -327,7 +330,9 @@ function stopMusic(){
   if(typeof archOnMusicOff === 'function') archOnMusicOff();
 }
 
+let _playReq = 0; // drops stale async starts when the user switches tracks quickly
 function _playTrackById(id){
+  const req = ++_playReq;
   const isAmbient = AMBIENTS.some(a=>a.id===id);
   _isAmbientActive = isAmbient;
 
@@ -343,6 +348,16 @@ function _playTrackById(id){
     document.getElementById('playerSeekRow')?.classList.add('seek-row--disabled');
   } else {
     const t = _trackLib.find(x=>x.id===id); if(!t) return;
+    if(!t.url){
+      // First play this session: get the file's URL from the audio library
+      audioLibUrl(id).then(url=>{
+        if(req!==_playReq) return;
+        if(!url){ showToast(`"${t.name}" is missing from this device.`,'error'); return; }
+        t.url = url;
+        _playTrackById(id); updatePlayerUI(); updateMusicWidget();
+      });
+      return;
+    }
     const audio = new Audio(t.url);
     audio._trackId = id;
     attachHtmlMusicSource(audio);
@@ -449,8 +464,9 @@ function _updateShuffleBtn(){
 }
 
 // ── UPLOAD ─────────────────────────────────────────
-function handleMusicUpload(input){
-  const files = input.files || []; if(!files.length) return;
+async function handleMusicUpload(input){
+  const files = Array.from(input.files || []); if(!files.length) return;
+  input.value='';
   let pl = _playlists.find(p=>p.id===_activePLId);
   if(!pl || pl.locked){
     pl = _playlists.find(p=>p.id==='__custom__');
@@ -458,18 +474,20 @@ function handleMusicUpload(input){
   }
   const targetPL = (pl && !pl.locked) ? pl : null;
 
-  Array.from(files).forEach(file=>{
-    const url = URL.createObjectURL(file);
-    const id = 'tr_' + Date.now() + '_' + Math.random().toString(36).slice(2);
-    const track = { id, name: file.name.replace(/\.[^.]+$/,''), url, duration:null };
-    _trackLib.push(track);
-    _probeTrackDuration(track);
+  for(const file of files){
+    const meta = await audioLibAdd(file, 'track');
+    const tmpUrl = URL.createObjectURL(file);
+    const duration = await audioProbeDuration(tmpUrl);
+    URL.revokeObjectURL(tmpUrl);
+    if(duration!=null) audioLibUpdateMeta(meta.id, { duration });
+    const id = meta.id;
+    _trackLib.push({ id, name: meta.name, size: meta.size, duration, url:null });
     const customPL = _playlists.find(p=>p.id==='__custom__');
     if(customPL && !customPL.trackIds.includes(id)) customPL.trackIds.push(id);
     if(targetPL && targetPL.id !== '__custom__' && !targetPL.trackIds.includes(id)){
       targetPL.trackIds.push(id);
     }
-  });
+  }
 
   if(!_activeTrackId && targetPL && targetPL.trackIds.length){
     _activeTrackId = targetPL.trackIds[targetPL.trackIds.length-1];
@@ -479,13 +497,30 @@ function handleMusicUpload(input){
   renderTrackList();
   updatePlayerUI();
   updateMusicWidget();
+  storageMarkDirty();
+  if(typeof dataRefreshAll==='function') dataRefreshAll();
   showToast('Track' + (files.length>1?'s':'') + ' added');
-  input.value='';
 }
 
-function _probeTrackDuration(track){
-  const a = new Audio(track.url);
-  a.addEventListener('loadedmetadata',()=>{ track.duration = isFinite(a.duration)?a.duration:null; renderTrackList(); });
+// Deletes tracks from the device and from every playlist.
+async function deleteTracks(ids){
+  ids = [].concat(ids).filter(id=>_trackLib.some(t=>t.id===id));
+  if(!ids.length) return 0;
+  if(ids.includes(_activeTrackId)){ stopMusic(); _activeTrackId=null; }
+  try{ await audioLibDelete(ids); }
+  catch(e){ console.error(e); showToast('Could not delete the track files.','error'); return 0; }
+  _trackLib = _trackLib.filter(t=>!ids.includes(t.id));
+  _playlists.forEach(p=>{ if(!p.locked) p.trackIds = p.trackIds.filter(id=>!ids.includes(id)); });
+  renderPlaylists(); renderTrackList(); updatePlayerUI(); updateMusicWidget();
+  storageMarkDirty();
+  if(typeof dataRefreshAll==='function') dataRefreshAll();
+  return ids.length;
+}
+function confirmDeleteTrack(id){
+  const t = _trackLib.find(x=>x.id===id); if(!t) return;
+  const inOther = _playlists.filter(p=>!p.locked && p.id!=='__custom__' && p.trackIds.includes(id)).length;
+  askConfirm(`"${t.name}" will be deleted from this device${inOther?` and removed from ${inOther} playlist${inOther>1?'s':''}`:''}.`,
+    'Delete track?', 'Delete', ok=>{ if(ok) deleteTracks(id); });
 }
 
 function musicDragOver(e){ e.preventDefault(); document.getElementById('musicDropZone')?.classList.add('drag-over'); }
@@ -686,8 +721,8 @@ document.addEventListener('click',e=>{
 });
 
 // ── PERSISTENCE ───────────────────────────────────────────────────────────────
-// Phase 1: playlists and player settings. Uploaded track files aren't stored yet
-// (Phase 2), so track IDs that no longer exist are dropped on load.
+// Playlists and player settings. Track files live in the audio library
+// (audiolib.js), which is loaded before this runs; unknown track IDs are dropped.
 registerStore('music', {
   save(){
     return {
@@ -707,6 +742,9 @@ registerStore('music', {
       _activePLId = null;
       _initPlaylists();
       if(_playlists.some(p=>p.id===d.activePlaylist)) _activePLId = d.activePlaylist;
+      // Every uploaded track belongs to Custom Music
+      const customPL = _playlists.find(p=>p.id==='__custom__');
+      _trackLib.forEach(t=>{ if(customPL && !customPL.trackIds.includes(t.id)) customPL.trackIds.push(t.id); });
     }
     if(['off','all','one'].includes(d.repeat)) _playlistRepeatMode = d.repeat;
     if(typeof d.shuffle==='boolean') _shuffleMode = d.shuffle;

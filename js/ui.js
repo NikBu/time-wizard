@@ -70,20 +70,28 @@ function previewSound(id){
 }
 
 // ── CUSTOM SOUND UPLOAD ────────────────────────────
+// Uploaded alarm sounds: { id, name, size, duration, url }. Stored in IndexedDB
+// by audiolib.js; timers reference them by id (sound value = id, e.g. 'al_...').
 const _customSounds = [];
 let _previewAudio = null; // active preview Audio element
 
-function _addCustomFiles(files){
+function _customSoundById(id){ return _customSounds.find(s=>s.id===id) || null; }
+
+async function _addCustomFiles(files){
   if(!files || !files.length) return;
+  const picked = Array.from(files).filter(file =>
+    file.type.startsWith('audio/') || /\.(mp3|wav|ogg|flac|m4a)$/i.test(file.name));
   let added = 0;
-  Array.from(files).forEach(file => {
-    if(!file.type.startsWith('audio/') && !/\.(mp3|wav|ogg|flac|m4a)$/i.test(file.name)) return;
-    const url = URL.createObjectURL(file);
-    const name = file.name.replace(/\.[^.]+$/, '');
-    _customSounds.push({name, url});
+  for(const file of picked){
+    const meta = await audioLibAdd(file, 'alarm');
+    const tmpUrl = URL.createObjectURL(file);
+    const duration = await audioProbeDuration(tmpUrl);
+    URL.revokeObjectURL(tmpUrl);
+    if(duration!=null){ meta.duration = duration; audioLibUpdateMeta(meta.id, { duration }); }
+    _customSounds.push({ id:meta.id, name:meta.name, size:meta.size, duration, url: await audioLibUrl(meta.id) });
     added++;
-  });
-  if(added) renderCustomSounds();
+  }
+  if(added){ renderCustomSounds(); renderTimers(); storageMarkDirty(); if(typeof dataRefreshAll==='function') dataRefreshAll(); }
   if(added===1) showToast(`Sound added!`);
   else if(added>1) showToast(`${added} sounds added!`);
 }
@@ -111,35 +119,28 @@ function soundDrop(e){
 }
 
 function renderCustomSounds(){
-  const list=document.getElementById('customSoundsList'); if(!list) return;
-  list.innerHTML=_customSounds.map((s,i)=>`
+  const list=document.getElementById('customSoundsList');
+  if(list){
+    list.innerHTML=_customSounds.map(s=>`
     <div class="custom-snd-row">
       <span class="snd-icon">🎵</span>
-      <span class="snd-name">${s.name}</span>
-      <span id="cslen_${i}" style="font-size:var(--text-xs);color:var(--color-text-faint);flex-shrink:0;min-width:36px;text-align:right;">${s.duration?fmtDuration(s.duration):'—'}</span>
-      <button class="btn btn-ghost btn-sm" id="csprev_${i}" onclick="toggleCustomPreview(${i})" title="Preview">▶</button>
-      <button class="btn btn-ghost btn-sm" onclick="useCustomSound(${i})" title="Use as alarm">Use</button>
-      <button class="btn btn-ghost btn-sm" onclick="removeCustomSound(${i})" title="Remove">✕</button>
+      <span class="snd-name">${s.name.replace(/</g,'&lt;')}</span>
+      <span style="font-size:var(--text-xs);color:var(--color-text-faint);flex-shrink:0;min-width:36px;text-align:right;">${s.duration?fmtDuration(s.duration):'—'}</span>
+      <button class="btn btn-ghost btn-sm" id="csprev_${s.id}" onclick="toggleCustomPreview('${s.id}')" title="Preview">▶</button>
+      <button class="btn btn-ghost btn-sm" onclick="useCustomSound('${s.id}')" title="Use as alarm">Use</button>
+      <button class="btn btn-ghost btn-sm" onclick="removeCustomSound('${s.id}')" title="Delete from device">✕</button>
     </div>
   `).join('');
-  // Populate durations asynchronously
-  _customSounds.forEach((s,i)=>{
-    if(s.duration) return;
-    const lbl=document.getElementById('cslen_'+i); if(!lbl) return;
-    const a=new Audio(s.url);
-    a.addEventListener('loadedmetadata',()=>{
-      if(isFinite(a.duration)){ s.duration=a.duration; lbl.textContent=fmtDuration(a.duration); }
-    });
-    a.load();
-  });
-  // Sync timer sound select
+  }
+  // Sync timer sound select (new-timer form)
   const sel=document.getElementById('timerSound');
   if(sel){
-    // Remove stale custom options first
-    [...sel.options].filter(o=>o.value.startsWith('custom_')).forEach(o=>o.remove());
-    _customSounds.forEach((s,i)=>{
-      const opt=document.createElement('option'); opt.value='custom_'+i; opt.textContent='🎧 '+s.name; sel.appendChild(opt);
+    const cur = sel.value;
+    [...sel.options].filter(o=>o.dataset.custom).forEach(o=>o.remove());
+    _customSounds.forEach(s=>{
+      const opt=document.createElement('option'); opt.value=s.id; opt.dataset.custom='1'; opt.textContent='🎧 '+s.name; sel.appendChild(opt);
     });
+    if([...sel.options].some(o=>o.value===cur)) sel.value = cur;
   }
 }
 
@@ -149,24 +150,24 @@ function fmtDuration(sec){
   return m>0?`${m}:${String(s).padStart(2,'0')}`:`0:${String(s).padStart(2,'0')}`;
 }
 
-function toggleCustomPreview(i){
-  const btn = document.getElementById('csprev_'+i);
-  // Stop any currently playing preview
-  if(_previewAudio){
-    _previewAudio.pause();
-    _previewAudio.currentTime=0;
-    // Reset all preview buttons
-    document.querySelectorAll('[id^="csprev_"]').forEach(b=>{ b.textContent='▶'; b.classList.remove('playing'); });
-    const wasThis = _previewAudio._csIdx === i;
-    _previewAudio = null;
-    if(wasThis) return; // toggled off — done
-  }
-  // Start new preview
-  const s=_customSounds[i]; if(!s) return;
+function _stopCustomPreview(){
+  if(!_previewAudio) return null;
+  const id = _previewAudio._csId;
+  _previewAudio.pause(); _previewAudio.removeAttribute('src');
+  _previewAudio = null;
+  document.querySelectorAll('[id^="csprev_"]').forEach(b=>{ b.textContent='▶'; b.classList.remove('playing'); });
+  return id;
+}
+async function toggleCustomPreview(id){
+  if(_stopCustomPreview()===id) return; // toggled off
+  const s=_customSoundById(id); if(!s) return;
+  if(!s.url) s.url = await audioLibUrl(id);
+  if(!s.url){ showToast('This sound file is missing.','error'); return; }
+  const btn = document.getElementById('csprev_'+id);
   try{
     const audio = new Audio(s.url);
     audio.volume = _alarmVol;
-    audio._csIdx = i;
+    audio._csId = id;
     audio.play().catch(()=>{});
     audio.addEventListener('ended', ()=>{
       if(btn){ btn.textContent='▶'; btn.classList.remove('playing'); }
@@ -177,14 +178,28 @@ function toggleCustomPreview(i){
   } catch(e){}
 }
 
-function useCustomSound(i){
+function useCustomSound(id){
   const sel=document.getElementById('timerSound'); if(!sel) return;
-  sel.value='custom_'+i; showToast('Custom sound selected for new timers.');
+  sel.value=id; showToast('Custom sound selected for new timers.');
 }
-function removeCustomSound(i){
-  // Stop preview if it's the one being removed
-  if(_previewAudio && _previewAudio._csIdx===i){
-    _previewAudio.pause(); _previewAudio=null;
-  }
-  _customSounds.splice(i,1); renderCustomSounds();
+
+// Deletes alarm sounds from the device. Timers that used them switch to the bell.
+async function deleteCustomSounds(ids){
+  ids = [].concat(ids).filter(id=>_customSoundById(id));
+  if(!ids.length) return 0;
+  if(_previewAudio && ids.includes(_previewAudio._csId)) _stopCustomPreview();
+  try{ await audioLibDelete(ids); }
+  catch(e){ console.error(e); showToast('Could not delete the sound files.','error'); return 0; }
+  for(let i=_customSounds.length-1;i>=0;i--) if(ids.includes(_customSounds[i].id)) _customSounds.splice(i,1);
+  let switched = 0;
+  timers.forEach(t=>{ if(ids.includes(t.sound)){ t.sound='bell'; switched++; } });
+  const sel=document.getElementById('timerSound'); if(sel && ids.includes(sel.value)) sel.value='bell';
+  renderCustomSounds(); renderTimers(); storageMarkDirty();
+  if(switched) showToast(`${switched} timer${switched>1?'s':''} switched to the Bell.`);
+  if(typeof dataRefreshAll==='function') dataRefreshAll();
+  return ids.length;
+}
+function removeCustomSound(id){
+  const s=_customSoundById(id); if(!s) return;
+  askConfirm(`"${s.name}" will be deleted from this device.`, 'Delete alarm sound?', 'Delete', ok=>{ if(ok) deleteCustomSounds(id); });
 }
