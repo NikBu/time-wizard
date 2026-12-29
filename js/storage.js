@@ -24,11 +24,13 @@ const _stores = [];
  * @param {object} cfg
  * @param {() => any} cfg.save                Returns a JSON-safe snapshot
  * @param {(slice:any, ctx:object) => void} cfg.load  Applies a snapshot
+ * @param {(slice:any, ctx:object) => void} [cfg.merge]  Adds a snapshot's items to current
+ *        data (Merge import). Stores without merge keep their current state.
  * @param {number} [cfg.order=10]            Lower loads first (settings before data)
  */
 function registerStore(key, cfg){
   if(_stores.some(s=>s.key===key)) throw new Error('Duplicate store: '+key);
-  _stores.push({ key, save:cfg.save, load:cfg.load, order:cfg.order ?? 10 });
+  _stores.push({ key, save:cfg.save, load:cfg.load, merge:cfg.merge||null, order:cfg.order ?? 10 });
   _stores.sort((a,b)=>a.order-b.order);
 }
 
@@ -52,6 +54,18 @@ function applyState(state, ctx){
   }
   return errors;
 }
+
+// Merge import: ctx.summary collects human-readable counts ('2 timers', ...)
+function mergeState(state, ctx){
+  const errors = [];
+  for(const s of _stores){
+    if(!s.merge || state[s.key] === undefined) continue;
+    try{ s.merge(state[s.key], ctx); }
+    catch(e){ console.error('[storage] merge failed for', s.key, e); errors.push(s.key); }
+  }
+  return errors;
+}
+function _plural(n, word){ return `${n} ${word}${n===1?'':'s'}`; }
 
 // ── Migrations ───────────────────────────────────────────────────────────────
 // Every saved or exported object passes through here before applyState().
@@ -172,25 +186,50 @@ function storageStart(){
 }
 
 // ── EXPORT / IMPORT (schema v2; reads v1 files) ──────────────────────────────
-function exportData(){
+// Export file = the saved snapshot + exportedAt, plus optional
+// audioFiles: [{ id, kind, name, type, size, duration, addedAt, data:<base64> }].
+let _exportBusy = false;
+async function exportData(opts){
+  const includeAudio = !!(opts && opts.includeAudio);
+  if(_exportBusy) return;
+  _exportBusy = true;
   try{
     const data = collectState();
     data.exportedAt = new Date().toISOString();
-    const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
+    let parts, count = 0;
+    if(includeAudio){
+      showToast('Preparing backup with audio…');
+      // Built as Blob parts, so the whole file never exists as one huge string
+      const head = JSON.stringify(data);
+      parts = [head.slice(0,-1), ',"audioFiles":['];
+      for await (const f of audioLibExportFiles()){
+        parts.push((count ? ',' : '') + JSON.stringify(f));
+        count++;
+      }
+      parts.push(']}');
+    } else {
+      parts = [JSON.stringify(data, null, 2)];
+    }
+    const blob = new Blob(parts, {type:'application/json'});
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'timewizard-state-' + new Date().toISOString().slice(0,10) + '.json';
+    a.download = 'timewizard-backup-' + new Date().toISOString().slice(0,10) + (includeAudio ? '-with-audio' : '') + '.json';
     document.body.appendChild(a); a.click();
     setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    showToast('State exported.','success');
+    showToast(includeAudio ? `Backup exported with ${_plural(count,'audio file')}.` : 'Backup exported.', 'success');
   }catch(e){ console.error(e); showToast('Export failed.','error'); }
+  finally{ _exportBusy = false; }
 }
+
+let _pendingImportMode = 'replace';
 function handleImport(input){
   const file = input.files[0]; if(!file) return;
+  const mode = _pendingImportMode; _pendingImportMode = 'replace';
+  if(file.size > 5*1024*1024) showToast('Reading backup…');
   const reader = new FileReader();
-  reader.onload = e => {
+  reader.onload = async e => {
     try{
-      applyImportedState(JSON.parse(e.target.result));
+      await applyImportedState(JSON.parse(e.target.result), mode);
     }catch(err){
       console.error(err); showToast('Import failed: ' + (err.message || 'invalid file'),'error');
     }
@@ -198,12 +237,46 @@ function handleImport(input){
   };
   reader.readAsText(file);
 }
-function applyImportedState(data){
+
+// mode: 'replace' (default) | 'merge'
+async function applyImportedState(data, mode){
+  mode = mode==='merge' ? 'merge' : 'replace';
+  const audioFiles = Array.isArray(data && data.audioFiles) ? data.audioFiles : null;
   const state = migrateState(data);
-  const errors = applyState(state, { source:'import', savedAt: Date.parse(state.savedAt || state.exportedAt) || Date.now() });
+  const ctx = { source:'import', mode, summary:[], savedAt: Date.parse(state.savedAt || state.exportedAt) || Date.now() };
+
+  // Audio first, so playlists and timers can find their files.
+  // Replace swaps the library only when the file contains audio; otherwise current audio is kept.
+  let audioAdded = 0;
+  if(audioFiles){
+    if(mode==='replace'){ if(typeof stopMusic==='function') stopMusic(); await audioLibClearAll(); }
+    for(const f of audioFiles){
+      try{ if(await audioLibImportFile(f, mode==='merge')) audioAdded++; }
+      catch(e){ console.error('[storage] audio import failed', f && f.name, e); }
+    }
+    await audioLibReloadMemory();
+  }
+
+  const errors = mode==='merge' ? mergeState(state, ctx) : applyState(state, ctx);
   storageSaveNow();
+  if(typeof dataRefreshAll==='function') dataRefreshAll();
+
+  if(audioAdded) ctx.summary.push(_plural(audioAdded, 'audio file'));
   if(errors.length) showToast(`Imported, but some parts failed: ${errors.join(', ')}`, 'error');
-  else showToast('State imported.','success');
+  else if(mode==='merge') showToast(ctx.summary.length ? `Merged: ${ctx.summary.join(', ')}.` : 'Nothing new to merge.', 'success');
+  else showToast(audioAdded ? `Backup imported with ${_plural(audioAdded,'audio file')}.` : 'Backup imported.', 'success');
+}
+
+// ── RESET ────────────────────────────────────────────────────────────────────
+// Deletes everything saved on this device and reloads into a first-visit state.
+async function storageResetAll(){
+  _storageReady = false;            // stop autosave, including the unload save
+  clearTimeout(_saveTimer);
+  try{
+    [STORAGE_KEY, STORAGE_BACKUP_KEY, LEGACY_SESSION_KEY].forEach(k=>localStorage.removeItem(k));
+  }catch(e){}
+  await audioLibDeleteDatabase();
+  location.reload();
 }
 
 // Hotkey: Ctrl/Cmd+S to export

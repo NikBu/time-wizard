@@ -163,3 +163,74 @@ async function audioLibInit(){
   await Promise.all(_customSounds.map(async s=>{ s.url = await audioLibUrl(s.id); }));
   renderCustomSounds();
 }
+
+// ── Export / import / reset helpers (Phase 3) ───────────────────────────────
+function _blobToBase64(blob){
+  return new Promise((res, rej)=>{
+    const r = new FileReader();
+    r.onload = ()=>{ const s = String(r.result); res(s.slice(s.indexOf(',')+1)); };
+    r.onerror = ()=>rej(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+async function _base64ToBlob(b64, type){
+  const res = await fetch(`data:${type||'application/octet-stream'};base64,${b64}`);
+  return res.blob();
+}
+
+// Yields one { ...meta, data:<base64> } at a time, so only one file is encoded in memory at once.
+async function* audioLibExportFiles(){
+  const metas = await audioLibListMeta();
+  for(const m of metas){
+    const rec = await _idbTx(['blobs'], 'readonly', tx=>{
+      const r = tx.objectStore('blobs').get(m.id); let v=null; r.onsuccess=()=>{ v=r.result; }; return { get value(){ return v; } };
+    }).then(o=>o.value).catch(()=>null);
+    if(!rec || !rec.blob) continue;
+    yield { ...m, data: await _blobToBase64(rec.blob) };
+  }
+}
+
+// Stores an exported file record, keeping its id. skipExisting: leave files that already exist.
+async function audioLibImportFile(f, skipExisting){
+  if(!f || !f.id || !f.data || (f.kind!=='alarm' && f.kind!=='track')) return false;
+  if(!await audioLibOpen()) return false;
+  if(skipExisting){
+    const exists = await _idbTx(['meta'], 'readonly', tx=>{
+      const r = tx.objectStore('meta').getKey(f.id); let v; r.onsuccess=()=>{ v=r.result; }; return { get value(){ return v; } };
+    }).then(o=>o.value!==undefined);
+    if(exists) return false;
+  }
+  const blob = await _base64ToBlob(f.data, f.type);
+  const meta = { id:f.id, kind:f.kind, name:String(f.name||'Audio'), type:f.type||blob.type||'',
+    size:blob.size, duration:Number.isFinite(f.duration)?f.duration:null, addedAt:f.addedAt||Date.now() };
+  await _idbTx(['meta','blobs'], 'readwrite', tx=>{
+    tx.objectStore('meta').put(meta);
+    tx.objectStore('blobs').put({ id:meta.id, blob });
+  });
+  return true;
+}
+
+async function audioLibClearAll(){
+  [..._audioUrlCache.keys()].forEach(audioLibRevoke);
+  if(!await audioLibOpen()) return;
+  await _idbTx(['meta','blobs'], 'readwrite', tx=>{ tx.objectStore('meta').clear(); tx.objectStore('blobs').clear(); });
+}
+
+// Re-reads the library into memory after an import changed it.
+async function audioLibReloadMemory(){
+  [..._audioUrlCache.keys()].forEach(audioLibRevoke);
+  _customSounds.length = 0;
+  _trackLib = [];
+  await audioLibInit();
+}
+
+// Reset: removes the whole database.
+async function audioLibDeleteDatabase(){
+  [..._audioUrlCache.keys()].forEach(audioLibRevoke);
+  if(_audioDB){ try{ _audioDB.close(); }catch(e){} _audioDB = null; }
+  if(!('indexedDB' in window)) return;
+  await new Promise(res=>{
+    const r = indexedDB.deleteDatabase(AUDIO_DB_NAME);
+    r.onsuccess = r.onerror = r.onblocked = ()=>res();
+  });
+}

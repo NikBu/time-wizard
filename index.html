@@ -457,12 +457,12 @@
     <!-- Export -->
     <div class="card data-card">
       <div class="data-card-head"><i data-lucide="download"></i><h3>Export</h3></div>
-      <p class="data-desc">Download a backup file with your timers, lists, rewards and settings.</p>
+      <p class="data-desc">Download a backup file with your timers, lists, rewards, playlists and settings.</p>
       <label class="data-callout" id="dataAudioCallout">
-        <input type="checkbox" id="dataExportAudio" disabled>
+        <input type="checkbox" id="dataExportAudio">
         <div>
           <strong>Include audio files</strong>
-          <span>Adds your uploaded alarm sounds and music tracks. Files can be large. <em class="data-callout-note" id="dataAudioNote">Coming in Phase 3.</em></span>
+          <span>Adds your uploaded alarm sounds and music tracks, so the backup works on another device. <em class="data-callout-note" id="dataAudioNote"></em></span>
         </div>
       </label>
       <button class="btn btn-primary" onclick="dataExport()"><i data-lucide="download" style="width:13px;height:13px;"></i> Export backup</button>
@@ -474,9 +474,9 @@
       <p class="data-desc">Load a backup file exported from TimeWizard.</p>
       <div class="data-radio-group" role="radiogroup" aria-label="Import mode">
         <label class="data-radio"><input type="radio" name="dataImportMode" value="replace" checked>
-          <div><strong>Replace</strong><span>Current data is replaced by the file.</span></div></label>
-        <label class="data-radio is-disabled"><input type="radio" name="dataImportMode" value="merge" disabled>
-          <div><strong>Merge</strong><span>Adds the file's items to your current data. Coming in Phase 3.</span></div></label>
+          <div><strong>Replace</strong><span>Your data is replaced by the file. Your audio library is replaced only if the file includes audio.</span></div></label>
+        <label class="data-radio"><input type="radio" name="dataImportMode" value="merge">
+          <div><strong>Merge</strong><span>Adds the file's timers, lists, rewards, playlists and audio. Your settings, theme, points and companion stay as they are.</span></div></label>
       </div>
       <button class="btn btn-secondary" onclick="dataImport()"><i data-lucide="upload" style="width:13px;height:13px;"></i> Choose file…</button>
     </div>
@@ -498,9 +498,9 @@
 
     <!-- Danger zone -->
     <div class="card data-card data-card--danger">
-      <div class="data-card-head"><i data-lucide="alert-triangle"></i><h3>Reset</h3><span class="data-soon">Phase 3</span></div>
-      <p class="data-desc">Delete everything TimeWizard has saved on this device and start fresh. Export a backup first.</p>
-      <button class="btn btn-danger" disabled><i data-lucide="trash-2" style="width:13px;height:13px;"></i> Reset all data</button>
+      <div class="data-card-head"><i data-lucide="alert-triangle"></i><h3>Reset</h3></div>
+      <p class="data-desc">Delete everything TimeWizard has saved on this device, including audio, and start fresh. Export a backup first.</p>
+      <button class="btn btn-danger" onclick="dataReset()"><i data-lucide="trash-2" style="width:13px;height:13px;"></i> Reset all data</button>
     </div>
 
   </div>

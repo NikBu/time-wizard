@@ -343,4 +343,22 @@ registerStore('rewards', {
     if(Array.isArray(d.history)) rewardHistory = JSON.parse(JSON.stringify(d.history));
     rewardsRender();
   },
+  // Merge import: same id + same name = same reward (skipped); id clashes get a new id
+  merge(d, ctx){
+    let n = 0;
+    (Array.isArray(d.items)?d.items:[]).forEach((r,i)=>{
+      const same = rewards.find(x=>x.id===r.id);
+      if(same && same.name===r.name) return;
+      rewards.push({ ...JSON.parse(JSON.stringify(r)), id: same ? `r_${Date.now()}_${i}` : r.id });
+      n++;
+    });
+    if(Array.isArray(d.history)){
+      const key = h=>`${h.rewardId}|${h.at}`;
+      const have = new Set(rewardHistory.map(key));
+      d.history.forEach(h=>{ if(!have.has(key(h))) rewardHistory.push({ ...h }); });
+      rewardHistory.sort((a,b)=>(b.at||0)-(a.at||0));
+    }
+    rewardsRender();
+    if(n) ctx.summary.push(_plural(n,'reward'));
+  },
 });

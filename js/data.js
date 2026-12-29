@@ -84,6 +84,13 @@ function dataRefreshAudioStats(){
   dis('dataDelAlarms', !_customSounds.length); dis('dataDelTracks', !_trackLib.length);
   dis('dataDelAll', !_customSounds.length && !_trackLib.length);
   if(!audioLibPersistent()) set('dataAudioDesc', 'This browser does not allow storing audio here, so uploads are lost on refresh.');
+  // Export callout: estimated extra size (base64 adds about a third)
+  const files = _customSounds.length + _trackLib.length;
+  const cb = document.getElementById('dataExportAudio');
+  if(cb){ cb.disabled = !files; if(!files) cb.checked = false; }
+  set('dataAudioNote', files
+    ? `Adds about ${_fmtBytes((sum(_customSounds)+sum(_trackLib))*4/3)} (${files} file${files>1?'s':''}).`
+    : 'No uploaded audio yet.');
 }
 
 function dataDeleteAudio(kind){
@@ -107,15 +114,22 @@ function dataDeleteAudio(kind){
     });
 }
 
-// Export / import currently delegate to the existing v1 functions in storage.js
-function dataExport(){ exportData(); }
+function dataExport(){
+  exportData({ includeAudio: !!document.getElementById('dataExportAudio')?.checked });
+}
+// Also used by the header import button (uses the mode selected on this tab, Replace by default)
 function dataImport(){
   const mode = document.querySelector('input[name="dataImportMode"]:checked')?.value || 'replace';
-  if(mode==='replace'){
-    askConfirm('Importing will replace your current timers, lists and settings with the contents of the file.', 'Replace current data?', 'Choose file', ok=>{
-      if(ok) document.getElementById('importFile').click();
-    });
-  }
+  const pick = ()=>{ _pendingImportMode = mode; document.getElementById('importFile').click(); };
+  if(mode==='merge') return pick();
+  askConfirm('Your timers, lists, rewards, playlists and settings will be replaced by the file. Your audio library is replaced only if the file includes audio.',
+    'Replace current data?', 'Choose file', ok=>{ if(ok) pick(); });
+}
+
+function dataReset(){
+  const files = _customSounds.length + _trackLib.length;
+  askConfirm(`Everything TimeWizard saved on this device will be deleted: timers, lists, rewards, settings${files?` and ${files} audio file${files>1?'s':''}`:''}. This can't be undone.`,
+    'Reset all data?', 'Reset everything', ok=>{ if(ok) storageResetAll(); });
 }
 
 function dataRefreshAll(){ dataRefreshUsage(); dataRefreshPersist(); dataRefreshAudioStats(); _dataRenderSaved(storageLastSavedAt()); }

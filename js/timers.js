@@ -638,4 +638,20 @@ registerStore('timers', {
         : `⏰ ${finished.length} timers finished while the app was closed.`, 'info');
     }
   },
+  // Merge import: imported timers are added paused, with new ids
+  merge(d, ctx){
+    let n = 0;
+    (d.items||[]).forEach(s=>{
+      if(!s || typeof s!=='object') return;
+      const orig = Number(s.orig ?? s.tot) || 0; if(orig<=0) return;
+      const tot = Number(s.tot) || orig;
+      timers.push({ id:tidx++, name:s.name||'Timer', tot, orig,
+        rem: Number.isFinite(s.rem) ? Math.max(0, s.rem) : tot,
+        sound:s.sound||'bell', vol:clampVol(s.vol ?? 100, !!s.boost), boost:!!s.boost, volOpen:false,
+        rep: s.rep && typeof s.rep==='object' ? JSON.parse(JSON.stringify(s.rep)) : {mode:'once'},
+        running:false, done:false, reps:Number(s.reps)||0, capToMax:s.capToMax!==false, lastTick:null });
+      n++;
+    });
+    if(n){ renderTimers(); updateHeaderTimer(); ctx.summary.push(_plural(n,'timer')); }
+  },
 });

@@ -1105,4 +1105,20 @@ registerStore('checklists', {
     if(activeList) renderChecklist();
     else document.getElementById('checklistMain').innerHTML='<div style="text-align:center;padding:var(--space-12);color:var(--color-text-faint);font-size:var(--text-sm);"><p>Select or create a list.</p></div>';
   },
+  // Merge import: lists are added with new ids (task parent links remapped).
+  // Points and checklist settings stay as they are.
+  merge(d, ctx){
+    if(!Array.isArray(d.lists) || !d.lists.length) return;
+    d.lists.forEach(src=>{
+      const l = JSON.parse(JSON.stringify(src));
+      const map = new Map();
+      (l.tasks||[]).forEach(t=>map.set(t.id, tidxc++));
+      l.tasks = (l.tasks||[]).map(t=>({ ...t, id:map.get(t.id), pid: t.pid==null ? null : (map.get(t.pid) ?? null) }));
+      l.id = lidx++;
+      lists.push(l);
+    });
+    if(!activeList && lists.length) activeList = lists[0].id;
+    renderLists(); if(activeList) renderChecklist();
+    ctx.summary.push(_plural(d.lists.length,'list'));
+  },
 });

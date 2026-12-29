@@ -751,4 +751,21 @@ registerStore('music', {
     renderPlaylists(); renderTrackList(); updatePlayerUI(); updateMusicWidget();
     _updateRepeatBtn(); _updateShuffleBtn();
   },
+  // Merge import: new playlists are added; a playlist with the same id gets the
+  // union of both track lists. Player settings stay as they are.
+  merge(d, ctx){
+    const known = id => AMBIENTS.some(a=>a.id===id) || _trackLib.some(t=>t.id===id);
+    let n = 0;
+    (Array.isArray(d.playlists)?d.playlists:[]).forEach(p=>{
+      if(!p || !p.id || p.id==='__ambients__') return;
+      const ids = (Array.isArray(p.trackIds)?p.trackIds:[]).filter(known);
+      const cur = _playlists.find(x=>x.id===p.id);
+      if(cur){ ids.forEach(id=>{ if(!cur.trackIds.includes(id)) cur.trackIds.push(id); }); }
+      else { _playlists.push({ id:p.id, name:String(p.name||'Playlist'), locked:false, trackIds:ids }); n++; }
+    });
+    const customPL = _playlists.find(p=>p.id==='__custom__');
+    _trackLib.forEach(t=>{ if(customPL && !customPL.trackIds.includes(t.id)) customPL.trackIds.push(t.id); });
+    renderPlaylists(); renderTrackList();
+    if(n) ctx.summary.push(_plural(n,'playlist'));
+  },
 });
